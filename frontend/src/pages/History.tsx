@@ -4,18 +4,27 @@ import { getRouteApi, useNavigate } from '@tanstack/react-router'
 import { useMemo } from 'react'
 
 import type { DailyHistory } from '../api/client'
-import { historyQuery } from '../api/queries'
+import { climateQuery, historyQuery } from '../api/queries'
 import { dailyTemperatureChart, monthlyPrecipitationChart } from '../charts/definitions'
 import { ChartCard } from '../components/ChartCard'
+import {
+  ClimateHeader,
+  ClimateRecords,
+  MonthByMonth,
+  OnThisDay,
+  WarmingStripes,
+  YearInDetail,
+} from '../components/Climate'
 import { DataTable } from '../components/DataTable'
 import { columnHelper } from '../components/table'
 import { Segmented } from '../components/Segmented'
 import { ErrorNotice, Loading, Notice } from '../components/States'
 import { Tile } from '../components/Tile'
 import { useLocation } from '../lib/useLocation'
+import { useNow } from '../lib/useNow'
 import { HISTORY_PERIODS } from '../lib/periods'
 import { formatDate, parseDate } from '../lib/time'
-import { completeMonthlyTotals, historyStats, lastDays, toCsv } from '../lib/transform'
+import { completeMonthlyTotals, historyStats, toCsv } from '../lib/transform'
 import type { Units } from '../lib/units'
 import { usePreferences } from '../preferences-context'
 
@@ -81,17 +90,21 @@ function downloadCsv(rows: readonly DailyHistory[], units: Units, filename: stri
   setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
-export function HistoryPage() {
+function DailyExplorer({ lastDate }: { lastDate: string }) {
   const location = useLocation()
   const { units, palette } = usePreferences()
   const navigate = useNavigate({ from: '/locations/$locationId/history' })
   const { period = '1y' } = historyRoute.useSearch()
   const selected = HISTORY_PERIODS.find((p) => p.value === period) ?? HISTORY_PERIODS[2]
-  const { data, isPending, error, refetch } = useQuery(historyQuery(location.id))
+  // Fetch just the chosen period; "All" can be decades of days.
+  const start = selected.days
+    ? new Date(Date.parse(lastDate) - (selected.days - 1) * 86_400_000).toISOString().slice(0, 10)
+    : undefined
+  const { data, isPending, error, refetch } = useQuery(historyQuery(location.id, start))
 
   const view = useMemo(() => {
     if (!data || data.length === 0) return null
-    const rows = lastDays(data, selected.days)
+    const rows = data
     const daily = rows.flatMap((r) =>
       r.temp_min == null || r.temp_max == null || r.temp_mean == null
         ? []
@@ -119,107 +132,146 @@ export function HistoryPage() {
       columns: tableColumns(units),
       tableRows: [...rows].reverse(),
     }
-  }, [data, selected.days, units, palette])
+  }, [data, units, palette])
 
-  if (isPending) return <Loading height={400} />
-  if (error) return <ErrorNotice error={error} onRetry={() => void refetch()} />
-  if (!view)
-    return (
-      <Notice>Historical data is backfilled from Open-Meteo after the first collection.</Notice>
-    )
-
-  const { stats, rows } = view
   const tempValue = (v: number) => `${units.temp(v).toFixed(1)}${units.tempLabel}`
   const precipValue = (v: number, digits: number) =>
     `${units.precip(v).toFixed(digits)} ${units.precipLabel}`
 
   return (
-    <div className="stack">
-      <div className="form-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+    <section className="stack" aria-labelledby="daily-heading">
+      <div className="card-head">
+        <h2 id="daily-heading" className="section-heading">
+          Day by day
+        </h2>
         <Segmented
           label="Period"
           value={selected.value}
           options={HISTORY_PERIODS}
           onChange={(value) => void navigate({ search: { period: value }, replace: true })}
         />
-        <span className="caption">
-          Daily data from the Open-Meteo archive, {formatDate(parseDate(rows[0]!.date))} to{' '}
-          {formatDate(parseDate(rows.at(-1)!.date))}
-        </span>
       </div>
-      <div className="tiles">
-        {stats.warmest ? (
-          <Tile
-            label="Warmest day"
-            value={tempValue(stats.warmest.value)}
-            detail={formatDate(stats.warmest.date!)}
-          />
-        ) : null}
-        {stats.coldest ? (
-          <Tile
-            label="Coldest day"
-            value={tempValue(stats.coldest.value)}
-            detail={formatDate(stats.coldest.date!)}
-          />
-        ) : null}
-        {stats.wettest ? (
-          <Tile
-            label="Wettest day"
-            value={precipValue(stats.wettest.value, units.system === 'metric' ? 1 : 2)}
-            detail={formatDate(stats.wettest.date!)}
-          />
-        ) : null}
-        {stats.totalPrecipitation != null ? (
-          <Tile
-            label="Total precipitation"
-            value={precipValue(stats.totalPrecipitation, units.system === 'metric' ? 0 : 1)}
-          />
-        ) : null}
+      {isPending ? (
+        <Loading height={300} />
+      ) : error ? (
+        <ErrorNotice error={error} onRetry={() => void refetch()} />
+      ) : !view ? (
+        <Notice>No days in this period.</Notice>
+      ) : (
+        <>
+          <p className="caption">
+            {formatDate(parseDate(view.rows[0]!.date))} to{' '}
+            {formatDate(parseDate(view.rows.at(-1)!.date))}
+          </p>
+          <div className="tiles">
+            {view.stats.warmest ? (
+              <Tile
+                label="Warmest day"
+                value={tempValue(view.stats.warmest.value)}
+                detail={formatDate(view.stats.warmest.date!)}
+              />
+            ) : null}
+            {view.stats.coldest ? (
+              <Tile
+                label="Coldest day"
+                value={tempValue(view.stats.coldest.value)}
+                detail={formatDate(view.stats.coldest.date!)}
+              />
+            ) : null}
+            {view.stats.wettest ? (
+              <Tile
+                label="Wettest day"
+                value={precipValue(view.stats.wettest.value, units.system === 'metric' ? 1 : 2)}
+                detail={formatDate(view.stats.wettest.date!)}
+              />
+            ) : null}
+            {view.stats.totalPrecipitation != null ? (
+              <Tile
+                label="Total precipitation"
+                value={precipValue(
+                  view.stats.totalPrecipitation,
+                  units.system === 'metric' ? 0 : 1,
+                )}
+              />
+            ) : null}
+          </div>
+          {view.temperature ? (
+            <ChartCard
+              title="Daily temperature"
+              description="Line shows the daily mean; the band spans the daily low to high."
+            >
+              <Chart
+                definition={view.temperature}
+                height={300}
+                className="chart"
+                ariaLabel={`Daily temperature range over the last ${selected.label}`}
+              />
+            </ChartCard>
+          ) : null}
+          <ChartCard title="Monthly precipitation" description="Complete months only.">
+            {view.monthly ? (
+              <Chart
+                definition={view.monthly}
+                height={260}
+                className="chart"
+                ariaLabel={`Monthly precipitation totals over the last ${selected.label}`}
+              />
+            ) : (
+              <p className="caption">No complete months in this period yet.</p>
+            )}
+          </ChartCard>
+          <details className="card">
+            <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Data table</summary>
+            <div className="form-row" style={{ margin: '12px 0' }}>
+              <button
+                type="button"
+                className="button"
+                onClick={() =>
+                  downloadCsv(
+                    view.rows,
+                    units,
+                    `${location.name.toLowerCase().replace(/\s+/g, '-')}-history.csv`,
+                  )
+                }
+              >
+                Download CSV
+              </button>
+            </div>
+            <DataTable data={view.tableRows} columns={view.columns} caption="Daily history" />
+          </details>
+        </>
+      )}
+    </section>
+  )
+}
+
+export function HistoryPage() {
+  const location = useLocation()
+  const { units, palette } = usePreferences()
+  const { data: climate, isPending, error, refetch } = useQuery(climateQuery(location.id))
+  const nowMs = useNow(60_000)
+  const today = new Date(nowMs + (location.utc_offset_seconds ?? 0) * 1000)
+    .toISOString()
+    .slice(0, 10)
+
+  if (isPending) return <Loading height={400} />
+  if (error) return <ErrorNotice error={error} onRetry={() => void refetch()} />
+  if (!climate)
+    return (
+      <Notice>Historical data is backfilled from Open-Meteo after the first collection.</Notice>
+    )
+
+  return (
+    <div className="stack">
+      <ClimateHeader climate={climate} name={location.name} />
+      <ClimateRecords climate={climate} units={units} />
+      <WarmingStripes climate={climate} units={units} />
+      <MonthByMonth climate={climate} units={units} palette={palette} />
+      <div className="grid-2">
+        <OnThisDay climate={climate} units={units} today={today} />
+        <YearInDetail climate={climate} locationId={location.id} units={units} />
       </div>
-      {view.temperature ? (
-        <ChartCard
-          title="Daily temperature"
-          description="Line shows the daily mean; the band spans the daily low to high."
-        >
-          <Chart
-            definition={view.temperature}
-            height={300}
-            className="chart"
-            ariaLabel={`Daily temperature range over the last ${selected.label}`}
-          />
-        </ChartCard>
-      ) : null}
-      <ChartCard title="Monthly precipitation" description="Complete months only.">
-        {view.monthly ? (
-          <Chart
-            definition={view.monthly}
-            height={260}
-            className="chart"
-            ariaLabel={`Monthly precipitation totals over the last ${selected.label}`}
-          />
-        ) : (
-          <p className="caption">No complete months in this period yet.</p>
-        )}
-      </ChartCard>
-      <details className="card">
-        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Data table</summary>
-        <div className="form-row" style={{ margin: '12px 0' }}>
-          <button
-            type="button"
-            className="button"
-            onClick={() =>
-              downloadCsv(
-                rows,
-                units,
-                `${location.name.toLowerCase().replace(/\s+/g, '-')}-history.csv`,
-              )
-            }
-          >
-            Download CSV
-          </button>
-        </div>
-        <DataTable data={view.tableRows} columns={view.columns} caption="Daily history" />
-      </details>
+      <DailyExplorer lastDate={climate.last_date} />
     </div>
   )
 }

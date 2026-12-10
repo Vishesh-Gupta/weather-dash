@@ -14,6 +14,9 @@ export type CollectionRun = Schemas['CollectionRunOut']
 export type Session = Schemas['SessionOut']
 export type OverviewItem = Schemas['OverviewItem']
 export type Normal = Schemas['NormalOut']
+export type Climate = Schemas['ClimateOut']
+export type ClimateMonth = Schemas['ClimateMonthOut']
+export type ClimateYear = Schemas['ClimateYearOut']
 export type Alert = Schemas['AlertOut']
 export type Hourly = Schemas['HourlyOut']
 export type HourlyEntry = Schemas['HourlyEntryOut']
@@ -72,7 +75,14 @@ export const api = {
   alerts: (id: number) => request<Alert[]>(`/locations/${id}/alerts`),
   airQuality: (id: number, days: number) =>
     request<AirQuality[]>(`/locations/${id}/air-quality?days=${days}`),
-  history: (id: number) => request<DailyHistory[]>(`/locations/${id}/history`),
+  history: (id: number, start?: string, end?: string) => {
+    const params = new URLSearchParams()
+    if (start) params.set('start', start)
+    if (end) params.set('end', end)
+    const query = params.toString()
+    return request<DailyHistory[]>(`/locations/${id}/history${query ? `?${query}` : ''}`)
+  },
+  climate: (id: number) => request<Climate | null>(`/locations/${id}/climate`),
   latestRun: () => request<CollectionRun | null>('/collection-runs/latest'),
   overview: () => request<OverviewItem[]>('/overview'),
   normals: (id: number, start?: string, end?: string) => {

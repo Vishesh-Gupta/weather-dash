@@ -1,4 +1,5 @@
 import type {
+  Climate,
   Alert,
   AirQuality,
   DailyHistory,
@@ -161,4 +162,52 @@ export const windWarning: Alert = {
   ends_at: hour(13),
   description: 'Strong winds that may cause damage are expected.\nGusts of 90 km/h.',
   tags: ['Wind'],
+}
+
+const mean = (month: number) => 8 - 12 * Math.cos(((month - 1) / 12) * 2 * Math.PI)
+
+/** 25 years of climate, warming 0.3 °C a decade; 2026 still in progress. */
+export const climate: Climate = {
+  first_date: '2001-01-01',
+  last_date: '2026-10-20',
+  history_since: '1991-01-01',
+  backfilling: true,
+  baseline: { first_year: 2001, last_year: 2025 },
+  months: Array.from({ length: 12 }, (_, i) => ({
+    month: i + 1,
+    temp_max: mean(i + 1) + 5,
+    temp_min: mean(i + 1) - 5,
+    temp_mean: mean(i + 1),
+    precipitation: 60 + i,
+    wet_days: 10,
+    sunshine_hours: 150,
+    record_high: { value: mean(i + 1) + 15, date: `2012-${String(i + 1).padStart(2, '0')}-10` },
+    record_low: { value: mean(i + 1) - 15, date: `2004-${String(i + 1).padStart(2, '0')}-10` },
+  })),
+  years: Array.from({ length: 26 }, (_, i) => ({
+    year: 2001 + i,
+    days: i === 25 ? 293 : 365,
+    complete: i !== 25,
+    temp_mean: 8 + 0.03 * i,
+    anomaly: 0.03 * (i - 12),
+    precipitation: i === 25 ? null : 800,
+    hot_days: i % 4,
+    frost_days: 60 - i,
+  })),
+  trend: { per_decade: 0.3, first_year: 2001, last_year: 2025 },
+  records: {
+    highest: { value: 36.4, date: '2012-07-17' },
+    lowest: { value: -24.1, date: '2004-01-15' },
+    wettest: { value: 97.2, date: '2013-07-08' },
+    snowiest: { value: 31.5, date: '2008-02-06' },
+    windiest: { value: 27.3, date: '2019-04-10' },
+    longest_dry_spell: { days: 24, start: '2012-06-20', end: '2012-07-13' },
+    longest_hot_spell: { days: 5, start: '2018-06-29', end: '2018-07-03' },
+  },
+  on_this_day: Array.from({ length: 25 }, (_, i) => ({
+    year: 2001 + i,
+    temp_max: 12 + (i % 7),
+    temp_min: 3 + (i % 5),
+    precipitation: i % 3 === 0 ? 4 : 0,
+  })),
 }

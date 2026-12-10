@@ -10,8 +10,13 @@ interface DataEvent {
 
 /** Invalidate exactly the queries a finished collection run affects. */
 export function invalidateForKinds(queryClient: QueryClient, kinds: readonly string[]) {
-  // History is backfilled and topped up by whichever run finds it due.
-  const suffixes = new Set(['history', ...kinds.flatMap((kind) => KIND_QUERIES[kind] ?? [])])
+  // History (and the climate summarized from it) is backfilled and topped up by
+  // whichever run finds it due.
+  const suffixes = new Set([
+    'history',
+    'climate',
+    ...kinds.flatMap((kind) => KIND_QUERIES[kind] ?? []),
+  ])
   // Current conditions also refresh the location's UTC offset (it moves at DST changes).
   const location = kinds.includes('current')
   void queryClient.invalidateQueries({ queryKey: queryKeys.overview })

@@ -13,6 +13,7 @@ import { tooltip } from '@tanstack/charts/tooltip'
 import { scaleLog, scaleUtc } from 'd3-scale'
 
 import { formatDate, formatDayMonth, formatDayTime, formatMonthYear, formatTime } from '../lib/time'
+import { MONTH_NAMES } from '../lib/climate'
 import type { ChartPalette } from './palette'
 
 const GRID = { strokeOpacity: 0.12 }
@@ -425,6 +426,168 @@ export function monthlyPrecipitationChart(
           color: p.color,
         })),
       }),
+    },
+  })
+}
+
+const monthName = (d: Date) => MONTH_NAMES[d.getUTCMonth()]!
+const MONTH_TICKS = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2000, i, 15)))
+
+export interface ClimateTempRow {
+  month: Date
+  low: number
+  high: number
+  mean: number
+}
+
+/** A typical year: average daily low to high (band) and mean (line), by month. */
+export function climateTemperatureChart(
+  rows: readonly ClimateTempRow[],
+  options: { unit: string; palette: ChartPalette; baseline: string },
+) {
+  const { unit, palette, baseline } = options
+  const format = fixed(1)
+  return defineChart({
+    marks: [
+      areaY(rows, { x: 'month', y1: 'low', y2: 'high', fill: palette.band, fillOpacity: 0.2 }),
+      crosshair({ x: true, y: false, strokeDasharray: '3 3' }),
+      lineY(rows, { x: 'month', y: 'mean', stroke: palette.series1, strokeWidth: 2 }),
+    ],
+    scales: {
+      x: {
+        scale: scaleUtc,
+        axis: { ticks: { values: MONTH_TICKS, format: monthName } },
+      },
+      y: {
+        scale: scaleLinear,
+        nice: true,
+        grid: GRID,
+        axis: { ticks: { format: (v) => `${v}${unit}`, count: 5 } },
+      },
+    },
+    focus: 'nearest-x',
+    maxFocusDistance: Number.POSITIVE_INFINITY,
+    tooltip: {
+      use: tooltip,
+      content: (points) => {
+        const row = points[0]?.datum
+        if (!row) return { rows: [] }
+        return {
+          title: `${monthName(row.month)}, ${baseline}`,
+          rows: [
+            { label: 'Average high', value: `${format(row.high)}${unit}` },
+            { label: 'Average', value: `${format(row.mean)}${unit}`, color: palette.series1 },
+            { label: 'Average low', value: `${format(row.low)}${unit}` },
+          ],
+        }
+      },
+    },
+  })
+}
+
+export interface ClimateRainRow {
+  month: Date
+  total: number
+  wetDays: number | null
+}
+
+/** Average precipitation per month, with wet days in the tooltip. */
+export function climatePrecipitationChart(
+  rows: readonly ClimateRainRow[],
+  options: { unit: string; palette: ChartPalette; baseline: string },
+) {
+  const { unit, palette, baseline } = options
+  const digits = unit === 'in' ? 2 : 0
+  return defineChart({
+    marks: [barY(rows, { x: 'month', y: 'total', fill: palette.series3, radius: { end: 4 } })],
+    scales: {
+      x: {
+        scale: () => scaleBand<Date>().padding(0.3),
+        axis: { ticks: { format: monthName } },
+      },
+      y: {
+        scale: scaleLinear,
+        nice: true,
+        grid: GRID,
+        axis: { ticks: { format: (v) => `${v} ${unit}`, count: 4 } },
+      },
+    },
+    focus: 'nearest-x',
+    maxFocusDistance: Number.POSITIVE_INFINITY,
+    tooltip: {
+      use: tooltip,
+      content: (points) => {
+        const row = points[0]?.datum
+        if (!row) return { rows: [] }
+        return {
+          title: `${monthName(row.month)}, ${baseline}`,
+          rows: [
+            {
+              label: 'Average total',
+              value: `${row.total.toFixed(digits)} ${unit}`,
+              color: palette.series3,
+            },
+            ...(row.wetDays == null ? [] : [{ label: 'Wet days', value: row.wetDays.toFixed(0) }]),
+          ],
+        }
+      },
+    },
+  })
+}
+
+export interface AnomalyRow {
+  month: Date
+  anomaly: number
+}
+
+/** A year's months against normal: warmer months up in red, cooler down in blue. */
+export function monthlyAnomalyChart(
+  rows: readonly AnomalyRow[],
+  options: { warm: string; cool: string },
+) {
+  const { warm, cool } = options
+  return defineChart({
+    marks: [
+      barY(rows, {
+        x: 'month',
+        y: 'anomaly',
+        fill: (row) => (row.anomaly >= 0 ? warm : cool),
+        radius: { end: 3 },
+      }),
+    ],
+    scales: {
+      x: {
+        scale: () => scaleBand<Date>().padding(0.3),
+        axis: { ticks: { format: monthName } },
+      },
+      y: {
+        scale: scaleLinear,
+        nice: true,
+        grid: GRID,
+        axis: {
+          ticks: { format: (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}°`, count: 5 },
+        },
+      },
+    },
+    focus: 'nearest-x',
+    maxFocusDistance: Number.POSITIVE_INFINITY,
+    tooltip: {
+      use: tooltip,
+      content: (points) => {
+        const row = points[0]?.datum
+        if (!row) return { rows: [] }
+        const v = row.anomaly
+        return {
+          title: monthName(row.month),
+          rows: [
+            {
+              label: 'Against normal',
+              value: `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1)}°`,
+              color: v >= 0 ? warm : cool,
+            },
+          ],
+        }
+      },
     },
   })
 }
