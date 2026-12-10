@@ -11,8 +11,11 @@ openweather:
 open_meteo:
   archive_url: https://archive-api.open-meteo.com/v1/archive
   forecast_url: https://api.open-meteo.com/v1/forecast
-  # Years of daily history to backfill when a location is first tracked.
-  backfill_years: 5
+  # How far back daily history goes. 1991 covers the 1991–2020 climate normal period
+  # the History page compares against. The latest five years arrive first, then older
+  # years one five-year chunk per collection run (Open-Meteo's free tier counts every
+  # two weeks of data as a call). HISTORY_SINCE overrides this.
+  history_since: 1991-01-01
 
 scheduler:
   # OpenWeather refreshes current conditions roughly every 10 minutes, so polling

@@ -1,3 +1,5 @@
+from datetime import date
+
 from src.utils import config
 
 
@@ -26,7 +28,7 @@ def test_missing_config_file_uses_defaults(monkeypatch, tmp_path):
     assert settings.air_quality_interval_minutes == 30
     assert settings.forecast_interval_minutes == 60
     assert settings.events_poll_seconds == 3
-    assert settings.backfill_years == 5
+    assert settings.history_since == date(1991, 1, 1)
     assert settings.api_key is None
 
 

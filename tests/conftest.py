@@ -26,6 +26,7 @@ def isolated_settings(monkeypatch, tmp_path):
         "AIR_QUALITY_INTERVAL_MINUTES",
         "FORECAST_INTERVAL_MINUTES",
         "HOURLY_INTERVAL_MINUTES",
+        "HISTORY_SINCE",
         "ALERTS_INTERVAL_MINUTES",
         "ONE_CALL_ENABLED",
         "ONE_CALL_API_KEY",

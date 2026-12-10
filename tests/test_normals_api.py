@@ -141,3 +141,31 @@ def test_overview_range_covers_the_whole_day(client):
         session.add(reading(midnight - timedelta(hours=2), 30.0))
     [item] = client.get("/api/overview").json()
     assert item["today"] == {"high": 22.0, "low": 12.0}
+
+
+def test_climate_summarizes_stored_history(client):
+    location_id = seed(history_days=3 * 365)
+    body = client.get(f"/api/locations/{location_id}/climate").json()
+    assert body["history_since"] == "1991-01-01"
+    assert body["backfilling"] is True
+    assert len(body["months"]) == 12
+    assert body["months"][0]["month"] == 1
+    assert body["months"][6]["temp_max"] > body["months"][0]["temp_max"]
+    assert body["years"][0]["year"] <= body["years"][-1]["year"]
+    assert body["records"]["highest"]["value"] >= body["records"]["lowest"]["value"]
+    assert body["baseline"] is not None
+    # Too few years for a trend yet.
+    assert body["trend"] is None
+    assert all(day["year"] < date.today().year + 1 for day in body["on_this_day"])
+
+
+def test_climate_before_any_history(client):
+    from src.database import repository
+
+    with session_scope() as session:
+        loc = repository.add_location(session, name="Lima", country="PE", lat=-12.05, lon=-77.04)
+        location_id = loc.id
+    response = client.get(f"/api/locations/{location_id}/climate")
+    assert response.status_code == 200
+    assert response.json() is None
+    assert client.get("/api/locations/999/climate").status_code == 404

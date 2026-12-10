@@ -5,12 +5,15 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Response, 
 from sqlalchemy import func, select
 
 from src.api.alerts import active_alerts
+from src.api.climate_view import location_climate
 from src.api.collection import start_collection
-from src.api.deps import AdminOnly, DbSession, NeedsApiKey
+from src.api.deps import AdminOnly, AppSettings, DbSession, NeedsApiKey
 from src.api.history import location_today, normals
 from src.api.schemas import (
     AirQualityOut,
     AlertOut,
+    BaselineOut,
+    ClimateOut,
     DailyHistoryOut,
     ForecastOut,
     HourlyOut,
@@ -152,6 +155,35 @@ def history(
     if end:
         query = query.where(DailyHistory.date <= end)
     return db.scalars(query.order_by(DailyHistory.date)).all()
+
+
+@router.get("/{location_id}/climate", response_model=ClimateOut | None)
+def climate(location_id: int, db: DbSession, settings: AppSettings):
+    """The location's climate from its daily history: normals by month, each year against
+    the baseline, the warming trend, records, and today's date in earlier years.
+
+    Null until history has been collected.
+    """
+    location = get_location_or_404(db, location_id)
+    summary = location_climate(db, location_id, location_today(location))
+    if summary is None:
+        return None
+    return ClimateOut(
+        first_date=summary.first_date,
+        last_date=summary.last_date,
+        history_since=settings.history_since,
+        backfilling=summary.first_date > settings.history_since,
+        baseline=(
+            BaselineOut(first_year=summary.baseline[0], last_year=summary.baseline[1])
+            if summary.baseline
+            else None
+        ),
+        months=summary.months,
+        years=summary.years,
+        trend=summary.trend,
+        records=summary.records,
+        on_this_day=summary.on_this_day,
+    )
 
 
 MAX_NORMAL_DAYS = 31

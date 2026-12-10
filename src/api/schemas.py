@@ -184,6 +184,82 @@ class NormalOut(ORMModel):
     record_low: ExtremeOut | None
 
 
+class SpellOut(ORMModel):
+    days: int
+    start: date
+    end: date
+
+
+class ClimateMonthOut(ORMModel):
+    month: int = Field(description="1 = January")
+    temp_max: float | None = Field(description="Average daily high, °C")
+    temp_min: float | None = Field(description="Average daily low, °C")
+    temp_mean: float | None
+    precipitation: float | None = Field(description="Average monthly total, mm")
+    wet_days: float | None = Field(description="Average days with at least 1 mm")
+    sunshine_hours: float | None = Field(description="Average monthly total, hours")
+    record_high: ExtremeOut | None = Field(description="Highest in any stored year")
+    record_low: ExtremeOut | None
+
+
+class ClimateYearOut(ORMModel):
+    year: int
+    days: int = Field(description="Days of data stored for the year")
+    complete: bool
+    temp_mean: float | None
+    anomaly: float | None = Field(
+        description="Average departure from the baseline for the same days of the year, °C"
+    )
+    precipitation: float | None = Field(description="Total, mm; complete years only")
+    hot_days: int = Field(description="Days reaching 30 °C")
+    frost_days: int = Field(description="Days below 0 °C")
+
+
+class TrendOut(ORMModel):
+    per_decade: float = Field(description="°C per decade, from complete years' anomalies")
+    first_year: int
+    last_year: int
+
+
+class RecordsOut(ORMModel):
+    highest: ExtremeOut | None
+    lowest: ExtremeOut | None
+    wettest: ExtremeOut | None = Field(description="Most precipitation in a day, mm")
+    snowiest: ExtremeOut | None = Field(description="Most snowfall in a day, cm")
+    windiest: ExtremeOut | None = Field(description="Strongest gust, m/s")
+    longest_dry_spell: SpellOut | None = Field(description="Consecutive days under 1 mm")
+    longest_hot_spell: SpellOut | None = Field(description="Consecutive days reaching 30 °C")
+
+
+class PastDayOut(ORMModel):
+    year: int
+    temp_max: float | None
+    temp_min: float | None
+    precipitation: float | None
+
+
+class BaselineOut(BaseModel):
+    first_year: int
+    last_year: int
+
+
+class ClimateOut(BaseModel):
+    """A location's climate from its stored daily history."""
+
+    first_date: date
+    last_date: date
+    history_since: date = Field(description="How far back history is being collected")
+    backfilling: bool = Field(description="Whether older years are still being fetched")
+    baseline: BaselineOut | None = Field(
+        description="Years the normals and anomalies compare against (1991–2020 when stored)"
+    )
+    months: list[ClimateMonthOut]
+    years: list[ClimateYearOut]
+    trend: TrendOut | None
+    records: RecordsOut
+    on_this_day: list[PastDayOut] = Field(description="Today's date in earlier years")
+
+
 class TodayRange(BaseModel):
     high: float
     low: float
