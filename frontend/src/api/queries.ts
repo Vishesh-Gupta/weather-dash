@@ -70,11 +70,19 @@ export const airQualityQuery = (id: number, days: number) =>
     staleTime: DATA_STALE_MS,
   })
 
-export const historyQuery = (id: number) =>
+/** Daily history, all of it or between two dates (YYYY-MM-DD, inclusive). */
+export const historyQuery = (id: number, start?: string, end?: string) =>
   queryOptions({
-    queryKey: [...queryKeys.location(id), 'history'],
-    queryFn: () => api.history(id),
-    // Daily history only changes once a day.
+    queryKey: [...queryKeys.location(id), 'history', start ?? 'first', end ?? 'last'],
+    queryFn: () => api.history(id, start, end),
+    // Daily history only changes once a day (and as older years arrive).
+    staleTime: 60 * 60 * 1000,
+  })
+
+export const climateQuery = (id: number) =>
+  queryOptions({
+    queryKey: [...queryKeys.location(id), 'climate'],
+    queryFn: () => api.climate(id),
     staleTime: 60 * 60 * 1000,
   })
 

@@ -10,6 +10,7 @@ import {
   airQuality,
   forecast,
   hourly,
+  climate,
   history,
   observation,
   overviewItem,
@@ -36,7 +37,12 @@ export const defaultRoutes = (): Routes => ({
   'GET /api/locations/1/hourly': hourly,
   'GET /api/locations/1/alerts': [],
   'GET /api/locations/1/air-quality': airQuality,
-  'GET /api/locations/1/history': history,
+  'GET /api/locations/1/history': ({ url }: { url: URL }) => {
+    const start = url.searchParams.get('start') ?? '0000'
+    const end = url.searchParams.get('end') ?? '9999'
+    return history.filter((d) => d.date >= start && d.date <= end)
+  },
+  'GET /api/locations/1/climate': climate,
   'GET /api/collection-runs/latest': {
     id: 1,
     started_at: '2026-10-21T14:00:00Z',

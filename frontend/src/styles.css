@@ -1724,3 +1724,218 @@ table.data tbody tr:last-child td {
   color: var(--text-primary);
   font-weight: 600;
 }
+
+/* --- Climate (History page) -------------------------------------------------------------- */
+
+.climate-header h2 {
+  margin-bottom: 4px;
+}
+
+.climate-header .caption {
+  margin: 0;
+}
+
+.climate-backfill {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+
+.card-head h2 {
+  margin: 0;
+}
+
+.section-heading {
+  font-size: 1.125rem;
+  color: var(--text-primary);
+}
+
+.records {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  gap: 10px;
+}
+
+.record {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.record-label {
+  font-size: var(--label-size);
+  letter-spacing: var(--label-spacing);
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.record-value {
+  margin-top: 4px;
+  font-size: 1.5rem;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-when {
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.stripes {
+  display: flex;
+  height: 96px;
+  margin-top: 14px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.stripe {
+  flex: 1;
+  min-width: 2px;
+}
+
+/* A year still in progress: drawn, but marked as unfinished. */
+.stripe.is-partial {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.25) 0 3px,
+    transparent 3px 6px
+  ) !important;
+  background-blend-mode: normal;
+}
+
+.stripes-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.stripes-focus {
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.stripes-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.stripes-legend-scale {
+  display: flex;
+  width: 160px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.stripes-legend-scale span {
+  flex: 1;
+}
+
+.year-table {
+  margin-top: 14px;
+}
+
+.year-table summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.year-table .table-wrap {
+  margin-top: 10px;
+  max-height: 420px;
+  overflow: auto;
+}
+
+/* Each year's high-to-low on this date, as a column. */
+.this-day {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 140px;
+  /* Room below the columns for the rain markers. */
+  margin: 14px 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.this-day li {
+  position: relative;
+  flex: 1;
+  min-width: 3px;
+}
+
+.this-day-bar {
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  border-radius: 3px;
+  background: var(--text-muted);
+  opacity: 0.55;
+}
+
+.this-day li.is-warmest .this-day-bar {
+  background: #ef3b2c;
+  opacity: 1;
+}
+
+.this-day li.is-coldest .this-day-bar {
+  background: #4292c6;
+  opacity: 1;
+}
+
+.this-day-wet {
+  position: absolute;
+  left: 50%;
+  bottom: -10px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.year-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  color: var(--text-secondary);
+}
+
+.year-select select {
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.year-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}

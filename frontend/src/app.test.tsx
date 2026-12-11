@@ -255,15 +255,84 @@ describe('visitor views', () => {
     expect(screen.getByRole('img', { name: 'Latest pollutant concentrations' })).toBeInTheDocument()
   })
 
-  it('filters history by period and keeps it in the URL', async () => {
-    mockApi()
+  it('filters history by period, fetching just that period, and keeps it in the URL', async () => {
+    const { calls } = mockApi()
     const { router } = renderApp('/locations/1/history')
-    expect(await screen.findByText('Warmest day')).toBeInTheDocument()
-    expect(screen.getByText(/to 20 Oct 2026/)).toBeInTheDocument()
+    const daily = await screen.findByRole('region', { name: 'Day by day' })
+    expect(await within(daily).findByText('Warmest day')).toBeInTheDocument()
+    expect(within(daily).getByText(/^21 Oct 2025 to 20 Oct 2026$/)).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: '30 days' }))
+    await userEvent.click(within(daily).getByRole('button', { name: '30 days' }))
     await waitFor(() => expect(router.state.location.search).toEqual({ period: '30d' }))
-    expect(screen.getByText(/21 Sept 2026 to 20 Oct 2026/)).toBeInTheDocument()
+    expect(await within(daily).findByText(/^21 Sept 2026 to 20 Oct 2026$/)).toBeInTheDocument()
+    expect(calls.map((c) => c.path)).toContain('/api/locations/1/history?start=2026-09-21')
+  })
+
+  it('tells the story of the climate: records, stripes, months, this date, a year', async () => {
+    const { calls } = mockApi()
+    renderApp('/locations/1/history')
+    expect(
+      await screen.findByRole('heading', { name: 'The climate of Toronto' }),
+    ).toBeInTheDocument()
+    // Older years are still arriving.
+    expect(screen.getByText(/Older years are still arriving/)).toHaveTextContent('back to 1991')
+
+    const records = screen.getByRole('region', { name: 'All-time records' })
+    expect(within(records).getByText('Hottest day').parentElement).toHaveTextContent(
+      'Hottest day36.4°C17 Jul 2012',
+    )
+    expect(within(records).getByText('Longest dry spell').parentElement).toHaveTextContent(
+      '24 days20 Jun – 13 Jul 2012',
+    )
+
+    const stripes = screen.getByRole('region', { name: 'Year by year' })
+    expect(stripes).toHaveTextContent('Warming by 0.30°C per decade since 2001.')
+    expect(
+      within(stripes).getByRole('img', { name: /Warming stripes, 2001 to 2026/ }),
+    ).toBeInTheDocument()
+    // Every year in a table, newest first, the current year marked as partial.
+    const rows = within(stripes).getAllByRole('row')
+    expect(rows[1]).toHaveTextContent('2026 (so far)')
+
+    expect(screen.getByRole('region', { name: 'Month by month' })).toHaveTextContent(
+      'A typical year, 2001–2025',
+    )
+
+    const thisDay = screen.getByRole('region', { name: '21 Oct in past years' })
+    expect(thisDay).toHaveTextContent('Warmest 18° in 2007, coolest 12° in 2001.')
+    expect(thisDay).toHaveTextContent('Rain or snow on 9 of 25 years.')
+
+    const year = screen.getByRole('region', { name: 'A year against normal' })
+    expect(within(year).getByRole('combobox', { name: 'Year' })).toHaveValue('2025')
+    expect(year).toHaveTextContent('Temperature+0.4°against 2001–2025')
+    await userEvent.selectOptions(within(year).getByRole('combobox', { name: 'Year' }), '2010')
+    await waitFor(() =>
+      expect(calls.map((c) => c.path)).toContain(
+        '/api/locations/1/history?start=2010-01-01&end=2010-12-31',
+      ),
+    )
+    expect(year).toHaveTextContent('Temperature−0.1°')
+  })
+
+  it('shows climate in the chosen units', async () => {
+    window.localStorage.setItem('units', 'imperial')
+    mockApi()
+    renderApp('/locations/1/history')
+    const records = await screen.findByRole('region', { name: 'All-time records' })
+    expect(within(records).getByText('Hottest day').parentElement).toHaveTextContent('97.5°F')
+    expect(screen.getByRole('region', { name: 'Year by year' })).toHaveTextContent(
+      'Warming by 0.54°F per decade',
+    )
+  })
+
+  it('explains an empty history', async () => {
+    mockApi({ 'GET /api/locations/1/climate': null })
+    renderApp('/locations/1/history')
+    expect(
+      await screen.findByText(
+        'Historical data is backfilled from Open-Meteo after the first collection.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('shows not found for unknown locations', async () => {
