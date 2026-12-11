@@ -51,7 +51,10 @@ NOWCAST_STEPS = 8  # two hours of 15-minute steps
 
 
 class OpenMeteoError(RuntimeError):
-    pass
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        # The HTTP status, when Open-Meteo answered; 429 means a usage limit was reached.
+        self.status = status
 
 
 def _utc(stamp: str) -> datetime:
@@ -136,7 +139,9 @@ class OpenMeteoClient:
                 reason = response.json().get("reason", response.text[:200])
             except ValueError:
                 reason = response.text[:200]
-            raise OpenMeteoError(f"Open-Meteo returned {response.status_code}: {reason}")
+            raise OpenMeteoError(
+                f"Open-Meteo returned {response.status_code}: {reason}", response.status_code
+            )
         return response.json()
 
     def daily_history(self, lat: float, lon: float, start: date, end: date) -> list[dict[str, Any]]:

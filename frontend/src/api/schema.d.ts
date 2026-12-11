@@ -177,6 +177,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/locations/{location_id}/climate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Climate
+         * @description The location's climate from its daily history: normals by month, each year against
+         *     the baseline, the warming trend, records, and today's date in earlier years.
+         *
+         *     Null until history has been collected.
+         */
+        get: operations["climate_api_locations__location_id__climate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/locations/{location_id}/current": {
         parameters: {
             query?: never;
@@ -387,6 +410,125 @@ export interface components {
              * @description Categories such as Wind or Flood
              */
             tags: string[];
+        };
+        /** BaselineOut */
+        BaselineOut: {
+            /** First Year */
+            first_year: number;
+            /** Last Year */
+            last_year: number;
+        };
+        /** ClimateMonthOut */
+        ClimateMonthOut: {
+            /**
+             * Month
+             * @description 1 = January
+             */
+            month: number;
+            /**
+             * Precipitation
+             * @description Average monthly total, mm
+             */
+            precipitation: number | null;
+            /** @description Highest in any stored year */
+            record_high: components["schemas"]["ExtremeOut"] | null;
+            record_low: components["schemas"]["ExtremeOut"] | null;
+            /**
+             * Sunshine Hours
+             * @description Average monthly total, hours
+             */
+            sunshine_hours: number | null;
+            /**
+             * Temp Max
+             * @description Average daily high, °C
+             */
+            temp_max: number | null;
+            /** Temp Mean */
+            temp_mean: number | null;
+            /**
+             * Temp Min
+             * @description Average daily low, °C
+             */
+            temp_min: number | null;
+            /**
+             * Wet Days
+             * @description Average days with at least 1 mm
+             */
+            wet_days: number | null;
+        };
+        /**
+         * ClimateOut
+         * @description A location's climate from its stored daily history.
+         */
+        ClimateOut: {
+            /**
+             * Backfilling
+             * @description Whether older years are still being fetched
+             */
+            backfilling: boolean;
+            /** @description Years the normals and anomalies compare against (1991–2020 when stored) */
+            baseline: components["schemas"]["BaselineOut"] | null;
+            /**
+             * First Date
+             * Format: date
+             */
+            first_date: string;
+            /**
+             * History Since
+             * Format: date
+             * @description How far back history is being collected
+             */
+            history_since: string;
+            /**
+             * Last Date
+             * Format: date
+             */
+            last_date: string;
+            /** Months */
+            months: components["schemas"]["ClimateMonthOut"][];
+            /**
+             * On This Day
+             * @description Today's date in earlier years
+             */
+            on_this_day: components["schemas"]["PastDayOut"][];
+            records: components["schemas"]["RecordsOut"];
+            trend: components["schemas"]["TrendOut"] | null;
+            /** Years */
+            years: components["schemas"]["ClimateYearOut"][];
+        };
+        /** ClimateYearOut */
+        ClimateYearOut: {
+            /**
+             * Anomaly
+             * @description Average departure from the baseline for the same days of the year, °C
+             */
+            anomaly: number | null;
+            /** Complete */
+            complete: boolean;
+            /**
+             * Days
+             * @description Days of data stored for the year
+             */
+            days: number;
+            /**
+             * Frost Days
+             * @description Days below 0 °C
+             */
+            frost_days: number;
+            /**
+             * Hot Days
+             * @description Days reaching 30 °C
+             */
+            hot_days: number;
+            /**
+             * Precipitation
+             * @description Total, mm; complete years only
+             */
+            precipitation: number | null;
+            /** Temp Mean */
+            temp_mean: number | null;
+            /** Year */
+            year: number;
         };
         /** CollectRequest */
         CollectRequest: {
@@ -727,6 +869,32 @@ export interface components {
             /** @description Forecast high and low for the location's current day */
             today: components["schemas"]["TodayRange"] | null;
         };
+        /** PastDayOut */
+        PastDayOut: {
+            /** Precipitation */
+            precipitation: number | null;
+            /** Temp Max */
+            temp_max: number | null;
+            /** Temp Min */
+            temp_min: number | null;
+            /** Year */
+            year: number;
+        };
+        /** RecordsOut */
+        RecordsOut: {
+            highest: components["schemas"]["ExtremeOut"] | null;
+            /** @description Consecutive days under 1 mm */
+            longest_dry_spell: components["schemas"]["SpellOut"] | null;
+            /** @description Consecutive days reaching 30 °C */
+            longest_hot_spell: components["schemas"]["SpellOut"] | null;
+            lowest: components["schemas"]["ExtremeOut"] | null;
+            /** @description Most snowfall in a day, cm */
+            snowiest: components["schemas"]["ExtremeOut"] | null;
+            /** @description Most precipitation in a day, mm */
+            wettest: components["schemas"]["ExtremeOut"] | null;
+            /** @description Strongest gust, m/s */
+            windiest: components["schemas"]["ExtremeOut"] | null;
+        };
         /** SessionOut */
         SessionOut: {
             /**
@@ -755,12 +923,39 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** SpellOut */
+        SpellOut: {
+            /** Days */
+            days: number;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+        };
         /** TodayRange */
         TodayRange: {
             /** High */
             high: number;
             /** Low */
             low: number;
+        };
+        /** TrendOut */
+        TrendOut: {
+            /** First Year */
+            first_year: number;
+            /** Last Year */
+            last_year: number;
+            /**
+             * Per Decade
+             * @description °C per decade, from complete years' anomalies
+             */
+            per_decade: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -1075,6 +1270,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    climate_api_locations__location_id__climate_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClimateOut"] | null;
                 };
             };
             /** @description Validation Error */

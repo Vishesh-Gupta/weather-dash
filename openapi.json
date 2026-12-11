@@ -191,6 +191,298 @@
         "title": "AlertOut",
         "type": "object"
       },
+      "BaselineOut": {
+        "properties": {
+          "first_year": {
+            "title": "First Year",
+            "type": "integer"
+          },
+          "last_year": {
+            "title": "Last Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "first_year",
+          "last_year"
+        ],
+        "title": "BaselineOut",
+        "type": "object"
+      },
+      "ClimateMonthOut": {
+        "properties": {
+          "month": {
+            "description": "1 = January",
+            "title": "Month",
+            "type": "integer"
+          },
+          "precipitation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average monthly total, mm",
+            "title": "Precipitation"
+          },
+          "record_high": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtremeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Highest in any stored year"
+          },
+          "record_low": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtremeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sunshine_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average monthly total, hours",
+            "title": "Sunshine Hours"
+          },
+          "temp_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average daily high, \u00b0C",
+            "title": "Temp Max"
+          },
+          "temp_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Mean"
+          },
+          "temp_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average daily low, \u00b0C",
+            "title": "Temp Min"
+          },
+          "wet_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average days with at least 1 mm",
+            "title": "Wet Days"
+          }
+        },
+        "required": [
+          "month",
+          "temp_max",
+          "temp_min",
+          "temp_mean",
+          "precipitation",
+          "wet_days",
+          "sunshine_hours",
+          "record_high",
+          "record_low"
+        ],
+        "title": "ClimateMonthOut",
+        "type": "object"
+      },
+      "ClimateOut": {
+        "description": "A location's climate from its stored daily history.",
+        "properties": {
+          "backfilling": {
+            "description": "Whether older years are still being fetched",
+            "title": "Backfilling",
+            "type": "boolean"
+          },
+          "baseline": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BaselineOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Years the normals and anomalies compare against (1991\u20132020 when stored)"
+          },
+          "first_date": {
+            "format": "date",
+            "title": "First Date",
+            "type": "string"
+          },
+          "history_since": {
+            "description": "How far back history is being collected",
+            "format": "date",
+            "title": "History Since",
+            "type": "string"
+          },
+          "last_date": {
+            "format": "date",
+            "title": "Last Date",
+            "type": "string"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/ClimateMonthOut"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "on_this_day": {
+            "description": "Today's date in earlier years",
+            "items": {
+              "$ref": "#/components/schemas/PastDayOut"
+            },
+            "title": "On This Day",
+            "type": "array"
+          },
+          "records": {
+            "$ref": "#/components/schemas/RecordsOut"
+          },
+          "trend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrendOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "years": {
+            "items": {
+              "$ref": "#/components/schemas/ClimateYearOut"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "first_date",
+          "last_date",
+          "history_since",
+          "backfilling",
+          "baseline",
+          "months",
+          "years",
+          "trend",
+          "records",
+          "on_this_day"
+        ],
+        "title": "ClimateOut",
+        "type": "object"
+      },
+      "ClimateYearOut": {
+        "properties": {
+          "anomaly": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average departure from the baseline for the same days of the year, \u00b0C",
+            "title": "Anomaly"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "days": {
+            "description": "Days of data stored for the year",
+            "title": "Days",
+            "type": "integer"
+          },
+          "frost_days": {
+            "description": "Days below 0 \u00b0C",
+            "title": "Frost Days",
+            "type": "integer"
+          },
+          "hot_days": {
+            "description": "Days reaching 30 \u00b0C",
+            "title": "Hot Days",
+            "type": "integer"
+          },
+          "precipitation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total, mm; complete years only",
+            "title": "Precipitation"
+          },
+          "temp_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Mean"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "days",
+          "complete",
+          "temp_mean",
+          "anomaly",
+          "precipitation",
+          "hot_days",
+          "frost_days"
+        ],
+        "title": "ClimateYearOut",
+        "type": "object"
+      },
       "CollectRequest": {
         "properties": {
           "location_ids": {
@@ -1446,6 +1738,145 @@
         "title": "OverviewItem",
         "type": "object"
       },
+      "PastDayOut": {
+        "properties": {
+          "precipitation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Precipitation"
+          },
+          "temp_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Max"
+          },
+          "temp_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temp Min"
+          },
+          "year": {
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "year",
+          "temp_max",
+          "temp_min",
+          "precipitation"
+        ],
+        "title": "PastDayOut",
+        "type": "object"
+      },
+      "RecordsOut": {
+        "properties": {
+          "highest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtremeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "longest_dry_spell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpellOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Consecutive days under 1 mm"
+          },
+          "longest_hot_spell": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpellOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Consecutive days reaching 30 \u00b0C"
+          },
+          "lowest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtremeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snowiest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtremeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most snowfall in a day, cm"
+          },
+          "wettest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtremeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Most precipitation in a day, mm"
+          },
+          "windiest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtremeOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Strongest gust, m/s"
+          }
+        },
+        "required": [
+          "highest",
+          "lowest",
+          "wettest",
+          "snowiest",
+          "windiest",
+          "longest_dry_spell",
+          "longest_hot_spell"
+        ],
+        "title": "RecordsOut",
+        "type": "object"
+      },
       "SessionOut": {
         "properties": {
           "alerts_enabled": {
@@ -1492,6 +1923,31 @@
         "title": "SignIn",
         "type": "object"
       },
+      "SpellOut": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "start",
+          "end"
+        ],
+        "title": "SpellOut",
+        "type": "object"
+      },
       "TodayRange": {
         "properties": {
           "high": {
@@ -1508,6 +1964,30 @@
           "low"
         ],
         "title": "TodayRange",
+        "type": "object"
+      },
+      "TrendOut": {
+        "properties": {
+          "first_year": {
+            "title": "First Year",
+            "type": "integer"
+          },
+          "last_year": {
+            "title": "Last Year",
+            "type": "integer"
+          },
+          "per_decade": {
+            "description": "\u00b0C per decade, from complete years' anomalies",
+            "title": "Per Decade",
+            "type": "number"
+          }
+        },
+        "required": [
+          "per_decade",
+          "first_year",
+          "last_year"
+        ],
+        "title": "TrendOut",
         "type": "object"
       },
       "ValidationError": {
@@ -1988,6 +2468,57 @@
           }
         },
         "summary": "Alerts",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/locations/{location_id}/climate": {
+      "get": {
+        "description": "The location's climate from its daily history: normals by month, each year against\nthe baseline, the warming trend, records, and today's date in earlier years.\n\nNull until history has been collected.",
+        "operationId": "climate_api_locations__location_id__climate_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "location_id",
+            "required": true,
+            "schema": {
+              "title": "Location Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ClimateOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Climate Api Locations  Location Id  Climate Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Climate",
         "tags": [
           "locations"
         ]

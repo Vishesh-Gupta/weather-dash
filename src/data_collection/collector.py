@@ -4,10 +4,10 @@ import logging
 from datetime import UTC, date, datetime, timedelta
 from enum import StrEnum
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
-from src.data_collection.open_meteo import OpenMeteoClient
+from src.data_collection.open_meteo import OpenMeteoClient, OpenMeteoError
 from src.data_collection.openweather import OpenWeatherClient
 from src.database import repository
 from src.database.models import (
@@ -31,6 +31,13 @@ logger = logging.getLogger(__name__)
 # refresh re-fetches this many trailing days.
 HISTORY_REFRESH_OVERLAP_DAYS = 7
 HISTORY_REFRESH_INTERVAL = timedelta(hours=24)
+# Older history arrives in chunks of this many years, one chunk per collection run
+# across all locations: Open-Meteo counts every two weeks of data as an API call, so
+# decades at once would spend much of a free day's allowance in minutes.
+HISTORY_CHUNK_YEARS = 5
+# How long to leave Open-Meteo alone after it says a usage limit is reached.
+DAILY_LIMIT_PAUSE = timedelta(hours=6)
+RATE_LIMIT_PAUSE = timedelta(hours=1)
 
 
 class Kind(StrEnum):
@@ -140,16 +147,32 @@ def collect_current_data(
     }
 
 
+def _years_before(day: date, years: int) -> date:
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:  # Feb 29
+        return day.replace(year=day.year - years, day=28)
+
+
+def _stored_range(session: Session, location: Location) -> tuple[date | None, date | None]:
+    return session.execute(
+        select(func.min(DailyHistory.date), func.max(DailyHistory.date)).where(
+            DailyHistory.location_id == location.id
+        )
+    ).one()
+
+
 def history_window(
-    session: Session, location: Location, today: date, backfill_years: int
+    session: Session, location: Location, today: date, since: date
 ) -> tuple[date, date]:
-    """Dates to request: a full backfill the first time, then a short trailing refresh."""
+    """Recent dates to request: the latest few years the first time, then a short refresh.
+
+    Years further back than the first chunk come later, from `older_history_window`.
+    """
     end = today - timedelta(days=1)
-    last_stored = session.scalar(
-        select(func.max(DailyHistory.date)).where(DailyHistory.location_id == location.id)
-    )
+    _, last_stored = _stored_range(session, location)
     if location.history_backfilled_at is None or last_stored is None:
-        start = date(today.year - backfill_years, today.month, 1)
+        start = max(since, date(today.year - HISTORY_CHUNK_YEARS, today.month, 1))
     else:
         start = min(
             last_stored + timedelta(days=1), today - timedelta(days=HISTORY_REFRESH_OVERLAP_DAYS)
@@ -157,9 +180,34 @@ def history_window(
     return start, end
 
 
+def older_history_window(
+    session: Session, location: Location, since: date
+) -> tuple[date, date] | None:
+    """The next chunk of older history still to fetch, back towards `since`; None when done."""
+    first_stored, _ = _stored_range(session, location)
+    if first_stored is None or first_stored <= since:
+        return None
+    end = first_stored - timedelta(days=1)
+    return max(since, _years_before(first_stored, HISTORY_CHUNK_YEARS)), end
+
+
 def history_due(location: Location, now: datetime) -> bool:
     synced = location.history_backfilled_at
     return synced is None or now - synced >= HISTORY_REFRESH_INTERVAL
+
+
+def history_paused(location: Location, now: datetime) -> bool:
+    return location.history_paused_until is not None and now < location.history_paused_until
+
+
+def _store_history(
+    session: Session, client: OpenMeteoClient, location: Location, start: date, end: date
+) -> int:
+    rows = [
+        {**row, "location_id": location.id}
+        for row in client.daily_history(location.lat, location.lon, start, end)
+    ]
+    return upsert(session, DailyHistory, rows, keys=["location_id", "date"])
 
 
 def sync_history(
@@ -167,16 +215,63 @@ def sync_history(
     client: OpenMeteoClient,
     location: Location,
     now: datetime,
-    backfill_years: int,
+    since: date,
 ) -> int:
-    start, end = history_window(session, location, now.date(), backfill_years)
-    rows = [
-        {**row, "location_id": location.id}
-        for row in client.daily_history(location.lat, location.lon, start, end)
-    ]
-    stored = upsert(session, DailyHistory, rows, keys=["location_id", "date"])
+    start, end = history_window(session, location, now.date(), since)
+    stored = _store_history(session, client, location, start, end)
     location.history_backfilled_at = now
     return stored
+
+
+def extend_history(
+    session: Session, client: OpenMeteoClient, location: Location, since: date
+) -> int:
+    """Fetch the next chunk of older history, if any. Returns the days stored."""
+    window = older_history_window(session, location, since)
+    if window is None:
+        return 0
+    return _store_history(session, client, location, *window)
+
+
+def pause_history(session: Session, now: datetime, error: OpenMeteoError) -> datetime:
+    """Open-Meteo's limits apply to this server as a whole, so every location waits."""
+    pause = DAILY_LIMIT_PAUSE if "daily" in str(error).lower() else RATE_LIMIT_PAUSE
+    until = now + pause
+    session.execute(update(Location).values(history_paused_until=until))
+    return until
+
+
+def _rate_limited(error: Exception) -> bool:
+    return isinstance(error, OpenMeteoError) and error.status == 429
+
+
+def _extend_one(
+    location_ids: list[int], client: OpenMeteoClient, now: datetime, since: date
+) -> list[str] | None:
+    """Fetch one chunk of older history for the first location still missing some.
+
+    Returns errors to record, or None when there was nothing to do.
+    """
+    for location_id in location_ids:
+        try:
+            with session_scope() as session:
+                location = session.get(Location, location_id)
+                if history_paused(location, now) or location.history_backfilled_at is None:
+                    continue
+                if older_history_window(session, location, since) is None:
+                    continue
+                days = extend_history(session, client, location, since)
+                logger.info("Older history for %s: %s days", location.display_name, days)
+                return []
+        except Exception as exc:
+            if _rate_limited(exc):
+                with session_scope() as session:
+                    until = pause_history(session, now, exc)
+                logger.warning("Open-Meteo usage limit reached; history waits until %s", until)
+                return []
+            logger.exception("Older history failed for location %s", location_id)
+            return [f"location {location_id} older history: {exc}"]
+    return None
 
 
 def run_collection(
@@ -220,6 +315,8 @@ def run_collection(
 
     errors: list[str] = []
     processed = 0
+    # Once Open-Meteo says a limit is reached, no more history this run.
+    history_limited = False
     for location_id in location_ids:
         # A location counts as processed when any of its data was stored.
         attempted = failed = 0
@@ -258,17 +355,30 @@ def run_collection(
                 logger.exception("Alerts failed for location %s", location_id)
                 errors.append(f"location {location_id} alerts: {exc}")
         processed += failed < attempted or attempted == 0
+        if history_limited:
+            continue
         try:
             with session_scope() as session:
                 location = session.get(Location, location_id)
-                if history_due(location, now):
+                if history_due(location, now) and not history_paused(location, now):
                     days = sync_history(
-                        session, open_meteo_client, location, now, settings.backfill_years
+                        session, open_meteo_client, location, now, settings.history_since
                     )
                     logger.info("History for %s: %s days", location.display_name, days)
         except Exception as exc:
+            if _rate_limited(exc):
+                history_limited = True
+                with session_scope() as session:
+                    until = pause_history(session, now, exc)
+                logger.warning("Open-Meteo usage limit reached; history waits until %s", until)
+                continue
             logger.exception("History sync failed for location %s", location_id)
             errors.append(f"location {location_id} history: {exc}")
+
+    if not history_limited:
+        extended = _extend_one(location_ids, open_meteo_client, now, settings.history_since)
+        if extended is not None:
+            errors.extend(extended)
 
     with session_scope() as session:
         run = session.get(CollectionRun, run_id)

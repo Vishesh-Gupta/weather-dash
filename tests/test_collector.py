@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import func, select
 
 from src.data_collection import collector
-from src.data_collection.open_meteo import parse_daily
+from src.data_collection.open_meteo import OpenMeteoError, parse_daily
 from src.data_collection.open_meteo import parse_forecast as parse_hourly
 from src.data_collection.openweather import (
     OpenWeatherError,
@@ -30,6 +30,7 @@ from src.utils.config import get_settings
 from tests.conftest import load_fixture
 
 NOW = datetime(2025, 10, 21, 14, 30, tzinfo=UTC)
+SINCE = date(1991, 1, 1)
 
 
 class StubWeatherClient:
@@ -73,6 +74,11 @@ class StubHistoryClient:
         return parse_hourly(load_fixture("open_meteo_forecast.json"))
 
 
+def recent(requests):
+    """Requests for recent history, leaving out the chunks of older years."""
+    return [r for r in requests if r[1] >= date(2025, 10, 20)]
+
+
 def add_locations(*coords):
     with session_scope() as session:
         for i, (lat, lon) in enumerate(coords):
@@ -99,8 +105,8 @@ def test_run_collection_stores_everything(app_db):
     assert count(DailyHistory) == 3
     assert count(HourlyForecast) == 48
     assert count(PrecipitationNowcast) == 8
-    # First sync backfills five years from the start of the month.
-    assert history.requests == [(date(2020, 10, 1), date(2025, 10, 20))]
+    # First sync backfills five years from the start of the month; older years follow.
+    assert history.requests[0] == (date(2020, 10, 1), date(2025, 10, 20))
 
 
 def test_history_outage_keeps_current_data(app_db):
@@ -133,8 +139,8 @@ def test_repeated_runs_are_idempotent(app_db):
     assert count(WeatherObservation) == 1
     assert count(AirQualityReading) == 1
     assert count(ForecastEntry) == 6
-    # History is refreshed at most once a day.
-    assert len(history.requests) == 1
+    # Recent history is refreshed at most once a day (older chunks aside).
+    assert len(recent(history.requests)) == 1
     assert count(CollectionRun) == 2
 
 
@@ -144,7 +150,7 @@ def test_history_refreshes_trailing_week_after_a_day(app_db):
     collector.run_collection(StubWeatherClient(), history, now=NOW)
     collector.run_collection(StubWeatherClient(), history, now=NOW + timedelta(days=1))
 
-    assert history.requests[1] == (date(2025, 10, 15), date(2025, 10, 21))
+    assert recent(history.requests)[1] == (date(2025, 10, 15), date(2025, 10, 21))
     assert count(DailyHistory) == 3
 
 
@@ -192,7 +198,7 @@ def test_history_upsert_overwrites_revised_values(app_db):
     add_locations((43.65, -79.38))
     with session_scope() as session:
         loc = session.scalar(select(Location))
-        collector.sync_history(session, StubHistoryClient(), loc, NOW, 5)
+        collector.sync_history(session, StubHistoryClient(), loc, NOW, SINCE)
 
     class RevisedHistory(StubHistoryClient):
         def daily_history(self, lat, lon, start, end):
@@ -202,7 +208,7 @@ def test_history_upsert_overwrites_revised_values(app_db):
 
     with session_scope() as session:
         loc = session.scalar(select(Location))
-        collector.sync_history(session, RevisedHistory(), loc, NOW + timedelta(days=1), 5)
+        collector.sync_history(session, RevisedHistory(), loc, NOW + timedelta(days=1), SINCE)
 
     with session_scope() as session:
         assert (
@@ -224,7 +230,7 @@ def test_large_backfill_is_chunked(app_db):
 
     with session_scope() as session:
         loc = session.scalar(select(Location))
-        stored = collector.sync_history(session, FiveYears(), loc, NOW, 5)
+        stored = collector.sync_history(session, FiveYears(), loc, NOW, SINCE)
     assert stored == count(DailyHistory) > 1800
 
 
@@ -364,3 +370,88 @@ def test_alert_failures_keep_other_data(app_db, monkeypatch):
     assert run.status == "partial"
     assert "alerts" in run.errors
     assert count(WeatherObservation) == 1
+
+
+class EveryDay(StubHistoryClient):
+    """Answers any range with one row per day, and records what was asked."""
+
+    def daily_history(self, lat, lon, start, end):
+        self.requests.append((start, end))
+        days = (end - start).days + 1
+        return [{"date": start + timedelta(days=i), "temp_max": 1.0} for i in range(days)]
+
+
+def test_older_history_arrives_one_chunk_per_run(app_db):
+    add_locations((43.65, -79.38), (10.0, 10.0))
+    history = EveryDay()
+    hourly = frozenset({collector.Kind.HOURLY})
+    # First run: each location's latest five years, then one older chunk for the first.
+    collector.run_collection(StubWeatherClient(), history, now=NOW, kinds=hourly)
+    assert history.requests == [
+        (date(2020, 10, 1), date(2025, 10, 20)),
+        (date(2020, 10, 1), date(2025, 10, 20)),
+        (date(2015, 10, 1), date(2020, 9, 30)),
+    ]
+    # Each later run fetches the next chunk back, until 1991 for every location.
+    for minutes in range(5, 200, 5):
+        collector.run_collection(
+            StubWeatherClient(), history, now=NOW + timedelta(minutes=minutes), kinds=hourly
+        )
+    older = history.requests[2:]
+    assert older[-1][0] == SINCE
+    assert sum(start == SINCE for start, _ in older) == 2
+    with session_scope() as session:
+        first = session.scalar(select(func.min(DailyHistory.date)))
+    assert first == SINCE
+
+
+def test_usage_limits_pause_history_instead_of_failing(app_db):
+    add_locations((43.65, -79.38))
+
+    class Limited(StubHistoryClient):
+        def daily_history(self, lat, lon, start, end):
+            self.requests.append((start, end))
+            raise OpenMeteoError(
+                "Open-Meteo returned 429: Daily API request limit exceeded.", status=429
+            )
+
+    history = Limited()
+    run = collector.run_collection(StubWeatherClient(), history, now=NOW)
+    assert run.status == "success"
+    assert len(history.requests) == 1
+    with session_scope() as session:
+        loc = session.scalar(select(Location))
+        assert loc.history_paused_until == NOW + collector.DAILY_LIMIT_PAUSE
+    # While paused, nothing is asked of Open-Meteo.
+    collector.run_collection(StubWeatherClient(), history, now=NOW + timedelta(hours=1))
+    assert len(history.requests) == 1
+    collector.run_collection(StubWeatherClient(), history, now=NOW + timedelta(hours=7))
+    assert len(history.requests) == 2
+
+
+def test_older_window_stops_at_since():
+    loc = Location(id=1)
+
+    class Session:
+        def __init__(self, first):
+            self.first = first
+
+        def execute(self, _):
+            first = self.first
+
+            class Row:
+                def one(self):
+                    return first, date(2025, 10, 20)
+
+            return Row()
+
+    assert collector.older_history_window(Session(date(2020, 10, 1)), loc, SINCE) == (
+        date(2015, 10, 1),
+        date(2020, 9, 30),
+    )
+    assert collector.older_history_window(Session(date(1993, 6, 1)), loc, SINCE) == (
+        SINCE,
+        date(1993, 5, 31),
+    )
+    assert collector.older_history_window(Session(SINCE), loc, SINCE) is None
+    assert collector.older_history_window(Session(None), loc, SINCE) is None

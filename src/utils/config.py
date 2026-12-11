@@ -5,6 +5,7 @@ Environment variables always take precedence over values in config.yaml.
 
 import os
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -25,7 +26,8 @@ class Settings:
     request_delay_seconds: float
     timeout_seconds: float
     open_meteo_archive_url: str
-    backfill_years: int
+    # How far back daily history goes. 1991 covers the 1991–2020 climate normal period.
+    history_since: date
     # How often the scheduler collects each kind of data.
     current_interval_minutes: int
     air_quality_interval_minutes: int
@@ -106,7 +108,9 @@ def get_settings() -> Settings:
         open_meteo_forecast_url=open_meteo.get(
             "forecast_url", "https://api.open-meteo.com/v1/forecast"
         ),
-        backfill_years=int(open_meteo.get("backfill_years", 5)),
+        history_since=date.fromisoformat(
+            str(os.getenv("HISTORY_SINCE") or open_meteo.get("history_since", "1991-01-01"))
+        ),
         current_interval_minutes=_interval(
             "CURRENT_INTERVAL_MINUTES", scheduler, "current_minutes", 5
         ),

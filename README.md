@@ -42,8 +42,9 @@ Built to be hosted publicly: visitors browse, and only the admin manages what is
 - **Radar**: the past two hours of rain radar around the location, animated, with a time scrubber
   and a legend, on a dark OpenStreetMap basemap (RainViewer, no key needed)
 - **Air quality**: OpenWeather AQI level, pollutant breakdown and PM2.5/PM10 trend
-- **History**: up to 5 years of daily data backfilled from Open-Meteo, with extremes, monthly
-  precipitation, a sortable data table and CSV export
+- **History**: daily data back to 1991 from the Open-Meteo archive, with the location's climate:
+  all-time records, warming stripes and the trend per decade, a month-by-month climate chart,
+  today's date in past years, any year against normal, and a sortable data table with CSV export
 - **Installable**: add it to a phone's home screen or a desktop like an app ("Install app" in
   Chromium browsers, Share → Add to Home Screen in Safari). It opens offline with the last data
   the device saw, and says so
@@ -116,6 +117,7 @@ Set these in `.env` (see [`.env.example`](.env.example)):
 | `CURRENT_INTERVAL_MINUTES` | `5` | How often to collect current conditions |
 | `AIR_QUALITY_INTERVAL_MINUTES` | `30` | How often to collect air quality |
 | `FORECAST_INTERVAL_MINUTES` | `60` | How often to collect the 5-day forecast |
+| `HISTORY_SINCE` | `1991-01-01` | How far back daily history goes (the archive reaches 1940); older years arrive a five-year chunk per collection run |
 | `HOURLY_INTERVAL_MINUTES` | `15` | How often to collect the hourly forecast and rain nowcast (Open-Meteo, no key) |
 | `ONE_CALL_ENABLED` | `false` | Collect government weather alerts (needs One Call API 3.0; see below) |
 | `ONE_CALL_API_KEY` | `WEATHER_API_KEY` | Key for One Call, if it differs from the main one |
@@ -124,8 +126,7 @@ Set these in `.env` (see [`.env.example`](.env.example)):
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `weather_*` | Database credentials |
 | `DATABASE_URL` | | Full SQLAlchemy URL; overrides the `POSTGRES_*` values |
 
-`config.yaml` holds tuning such as the OpenWeather request delay and how many years of history to
-backfill.
+`config.yaml` holds tuning such as the OpenWeather request delay and how far back history goes.
 
 ### Weather alerts
 
@@ -182,6 +183,7 @@ includes `utc_offset_seconds` for local time.
 | GET | `/api/locations`, `/api/locations/{id}` | public |
 | GET | `/api/locations/{id}/current`, `/observations?days=`, `/forecast`, `/air-quality?days=`, `/history?start=&end=` | public |
 | GET | `/api/locations/{id}/normals?start=&end=` | public |
+| GET | `/api/locations/{id}/climate` (normals by month, each year against the baseline, trend, records, this date in past years) | public |
 | GET | `/api/overview` (every location's latest conditions) | public |
 | GET | `/api/events` (Server-Sent Events: `ready`, `data`, `locations`) | public |
 | GET | `/api/collection-runs/latest` | public |
